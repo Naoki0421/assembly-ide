@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>アセンブリ体験IDE</title>
+<meta name="claude:search" content="学生のためのアセンブリ学習エディタ。やさしいオリジナル命令と本物のRISC-Vを切り替えて1行ずつ動かし、巻き戻しながら、レジスタ・メモリ・スタックの変化と16×16のドット絵画面を見る。2つの命令の見くらべ、ピアノと音、作品をリンクで渡す機能つき。淡い青の帯と一覧に白いパネルの、CPUシミュレータ・アセンブラ・ビジュアライザ。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=M+PLUS+1+Code:wght@400;600&family=Zen+Maru+Gothic:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--top:light-dark(#bfe3f7,#17435c);--topink:light-dark(#0f3246,#e6f3fa);--bg:light-dark(#fff,#0f1c24);--line:light-dark(#c9e2ef,#2a4756);--ink:light-dark(#14303f,#e6f3fa);--sub:light-dark(#4a6675,#9dbaca);--key:light-dark(#0a6c9f,#86cdf2);--soft:light-dark(#f6fbfe,#13232c);--sel:light-dark(#d3edfa,#225069);
+--red:light-dark(#c8371f,#ff9279);--go:#d3432a;--pink:light-dark(#fdece8,#4a2620);--num:light-dark(#a8480a,#ffbf85);--tbl:light-dark(#7d5600,#f0c667);
+--ui:"BIZ UDPGothic","Yu Gothic UI",Meiryo,"Hiragino Sans",sans-serif;--mono:"M PLUS 1 Code","BIZ UDGothic",Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 var(--ui);display:grid;overflow:hidden;
+grid-template:"head head head head" auto "side bar bar bar" auto "side code cpu scr" minmax(0,1fr)/218px minmax(0,1.1fr) minmax(0,1.1fr) minmax(0,.95fr)}
+/* SQL_IDEと同じく、帯と一覧は暗い画面でも淡い青のまま */
+header,aside,#ctl{color-scheme:light;color:var(--ink);--line:#a8d3ea;--sel:#b4dcf4}
+header{grid-area:head;background:var(--top);color:var(--topink);display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 14px}
+h1{font:700 21px/1.2 "Zen Maru Gothic",var(--ui);margin:0 auto 0 0}
+h2{font:700 16px/1.3 "Zen Maru Gothic",var(--ui);margin:0}
+h3{font:700 15px/1.4 "Zen Maru Gothic",var(--ui);margin:4px 0 0;display:flex;justify-content:space-between;align-items:baseline;gap:8px}h3 small{font:13px var(--ui);color:var(--sub)}
+code,.m{font-family:var(--mono)}
+button,input{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:4px 12px;min-height:38px;cursor:pointer}
+button:hover{background:var(--sel)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--key);outline-offset:1px}
+.ghost{background:transparent;border-color:currentColor}.ghost:hover{background:#ffffff90}
+aside{grid-area:side;background:#dbf0fc;overflow:auto;padding:12px 8px 20px;border-right:1px solid var(--line)}
+aside h2{padding:0 6px 6px}
+#picks{display:grid;gap:2px}
+#picks button{display:flex;align-items:center;gap:10px;border:0;background:transparent;padding:4px 8px;font-weight:700;text-align:left;min-height:44px}
+#picks button:hover,#picks button[aria-pressed=true]{background:var(--sel)}
+#picks canvas{width:32px;height:32px;border-radius:6px;image-rendering:pixelated;flex:none}
+#ref{margin-top:18px}#ref p{margin:0 6px 8px;font-size:13px;color:var(--sub)}
+#ops button{display:block;width:100%;border:0;background:transparent;text-align:left;padding:5px 8px;font-size:13px;line-height:1.5;color:var(--sub)}#ops button:hover{background:var(--sel);color:var(--ink)}
+#ops code{display:block;font-weight:600;font-size:15px;color:var(--key)}
+#ctl{grid-area:bar;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 12px;background:#e8f6fe;border-bottom:1px solid var(--line);z-index:20}
+#ctl button{display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+#ctl #run{background:var(--go);border-color:var(--go);color:#fff;font-weight:700;min-width:112px}#ctl #run:hover{background:#b5341d}
+#ctl svg{width:15px;height:15px;fill:currentColor;flex:none}
+#ctl label{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:14px}
+#spd{accent-color:var(--key);width:120px;height:38px}#spt{width:6.6em}#cnt{font-size:14px;color:var(--sub);min-width:4.5em}
+.p{padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+.p+.p{border-left:1px solid var(--line)}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:28px}
+#code{grid-area:code;padding:0;gap:0}#cpu{grid-area:cpu}#scr{grid-area:scr}
+#ed{flex:1 1 200px;overflow:auto;position:relative}
+#in{display:grid;grid-template-columns:52px 1fr;width:max-content;min-width:100%;min-height:100%;position:relative;font:400 16px/26px var(--mono);padding-block:8px}
+#in::before{content:"";position:absolute;inset:0 auto 0 0;width:46px;background:var(--soft);border-right:1px solid var(--line)}
+#gut{white-space:pre;text-align:right;padding-right:12px;color:var(--sub);position:sticky;left:0;z-index:3;font-size:13px;margin-block:-8px;padding-block:8px;background:linear-gradient(90deg,var(--soft) 45px,var(--line) 45px 46px,var(--bg) 46px)}
+#hl,#ta{grid-area:1/2;margin:0;padding:0 16px 0 4px;font:inherit;white-space:pre;tab-size:4;letter-spacing:0}
+#hl{min-height:26px;z-index:1;pointer-events:none}
+#ta{display:block;width:100%;height:100%;border:0;background:none;color:transparent;caret-color:var(--ink);resize:none;overflow:hidden;outline:0;z-index:2}
+#ta::selection{background:light-dark(#0a6c9f40,#86cdf240)}
+#ed:focus-within{box-shadow:inset 0 0 0 2px var(--key)}
+#bar{position:absolute;left:46px;right:0;height:26px;background:var(--sel);display:none}
+#nxt{position:absolute;left:5px;height:26px;color:var(--red);z-index:4;font-size:13px}
+#hl .o{font-weight:600;color:var(--key)}#hl .c{color:var(--sub)}#hl .l{font-weight:600;color:var(--tbl)}#hl .bad{text-decoration:underline wavy var(--red) 2px;text-underline-offset:4px}
+#err:empty{display:none}#err{display:grid;gap:6px;padding:10px 12px;border-top:1px solid var(--line)}
+#err button{border:0;background:var(--pink);text-align:left;padding:8px 14px;border-radius:12px;line-height:1.5}
+#say{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:8px 14px;min-height:86px;flex:none}
+#say p{margin:0}#now{font-weight:700;font-size:16px}#next{color:var(--sub);font-size:14px}
+.seg{display:flex;gap:2px}.seg button{border:0;background:transparent;font-weight:700;color:inherit;padding:4px 10px}.seg button:hover{background:#ffffff70}.seg button[aria-pressed=true]{background:#fff;box-shadow:inset 0 0 0 1px #8cc6e6}
+#regs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;flex:none}
+.r{border:1.5px solid var(--line);border-radius:8px;height:68px;overflow:hidden;position:relative;padding:0 10px}
+.r b{display:block;margin:0 -10px;padding:0 10px;background:var(--top);color:var(--topink);font:600 14px/22px var(--mono)}
+.r i{position:absolute;right:9px;top:0;font:400 13px/22px var(--mono);color:var(--topink)}
+.r span{display:block;font:600 24px/42px var(--mono);white-space:nowrap}
+.r span.s{font-size:16px}.r span.xs{font-size:13px;line-height:1.3;padding-top:4px;white-space:normal;overflow-wrap:anywhere}
+.rd{border-color:var(--key)!important;box-shadow:0 0 0 1px var(--key)}.wr{border-color:var(--go)!important;background:var(--pink)!important;box-shadow:0 0 0 1px var(--go)}
+#stk{display:flex;gap:6px;height:34px;overflow:hidden;align-items:center;flex:none}
+#stk span{flex:none;border:1.5px solid var(--line);border-radius:7px;padding:1px 9px;font-size:14px}#stk span:first-child{border-color:var(--key);font-weight:600}
+#stk em{font-style:normal;color:var(--sub);font-size:14px}
+#mem{flex:1 1 130px;min-height:130px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;display:grid;grid-template-columns:36px repeat(8,minmax(0,1fr));font:400 13px/25px var(--mono);align-content:start;position:relative}
+#mem.bin{grid-template-columns:36px repeat(4,minmax(0,1fr))}
+#mem u{text-decoration:none;color:var(--sub);text-align:right;padding-right:7px;background:var(--soft);border-bottom:1px solid var(--line)}
+#mem span{height:27px;border:1px solid transparent;border-bottom-color:var(--line);text-align:center;overflow:hidden;white-space:nowrap}
+#mem .z{color:var(--sub)}#mem .st{background:var(--sel)}
+#pos{font-size:14px;color:var(--sub)}
+#tv{position:relative;background:#0d1b24;border-radius:12px;padding:10px;width:100%;max-width:min(460px,calc(100vh - 250px));align-self:center;flex:none}
+#cv{display:block;width:100%;aspect-ratio:1;image-rendering:pixelated;touch-action:manipulation}
+#tv::after{content:"";position:absolute;inset:10px;pointer-events:none;background:linear-gradient(#0d1b24 1px,transparent 1px) 0 0/6.25% 6.25%,linear-gradient(90deg,#0d1b24 1px,transparent 1px) 0 0/6.25% 6.25%}
+#ring{position:absolute;border:3px solid #fff;border-radius:4px;z-index:2;display:none;pointer-events:none}
+#pal{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;font:600 14px/28px var(--mono);text-align:center;flex:none;width:100%;max-width:460px;align-self:center}
+#pal span{border-radius:6px;box-shadow:inset 0 0 0 1px #14303f40}
+.fly{position:fixed;left:0;top:0;z-index:50;background:var(--go);color:#fff;border-radius:8px;padding:2px 10px;font:600 17px/1.4 var(--mono);pointer-events:none}
+
+.seg button{white-space:nowrap}
+#cpu .seg,#tabs{color:var(--sub)}#cpu .seg button:hover,#tabs button:hover{background:var(--soft)}#cpu .seg button[aria-pressed=true],#tabs button[aria-pressed=true]{background:var(--sel);color:var(--ink);box-shadow:none}
+#isa{border:1px solid #8cc6e6;border-radius:10px;padding:2px}#isa button{min-height:34px}
+#tabs{display:flex;gap:6px;align-items:center;padding:5px 8px;border-bottom:1px solid var(--line);flex:none}#tabs button{min-height:34px;border:0;background:transparent;font-weight:700;white-space:nowrap}#tabs #orig,#tabs #conv{margin-left:auto;border:1px solid var(--line);font-weight:400;font-size:13px;padding:2px 9px;color:var(--ink)}
+#cmp{flex:1 1 200px;overflow:auto;position:relative;font:400 14px/1.6 var(--mono)}
+.ch,.cr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}
+.ch{position:sticky;top:0;background:var(--top);color:var(--topink);font:700 14px/1.5 var(--ui);z-index:2}.ch span{padding:5px 12px}
+.cr{border-bottom:1px solid var(--line)}.cr>*{padding:4px 12px;white-space:pre-wrap;overflow-wrap:anywhere}.cr>:last-child{border-left:1px solid var(--line)}
+.cr.on{background:var(--sel)}.cr b{font-weight:600;color:var(--key)}.cr.lb{color:var(--tbl);font-weight:600}
+#cmp p{padding:10px 14px;margin:0;font:15px/1.6 var(--ui);color:var(--sub)}
+#regs.rv{grid-template-columns:repeat(4,minmax(0,1fr))}#regs.rv .r{height:54px;padding:0 7px}#regs.rv .r b{margin:0 -7px;padding:0 7px;line-height:20px}#regs.rv .r i{display:none}#regs.rv .r span{font-size:17px;line-height:31px}#regs.rv .r span.s{font-size:13px}#regs.rv .r span.xs{line-height:1.1;padding-top:2px}
+h3{white-space:nowrap}.lk{border:0;background:transparent;color:var(--key);font-size:13px;padding:0 4px;min-height:28px;text-decoration:underline}
+#pno{position:relative;display:flex;height:96px;max-width:460px;width:100%;align-self:center;flex:none;gap:2px}
+#pno .wk{flex:1;padding:0 0 5px;border-radius:0 0 7px 7px;background:#fff;color:#14303f;border:1px solid #8fb6c9;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:13px;line-height:1.3;min-height:0}
+#pno .bk{position:absolute;top:0;width:8.4%;height:55%;transform:translateX(-50%);background:#14303f;border:1px solid #5b7d8f;border-radius:0 0 5px 5px;padding:0;min-height:0}
+#pno .hit{background:var(--go);color:#fff}
+#oct{display:flex;align-items:center;gap:4px;font:14px var(--mono)}#oct button{min-height:30px;padding:0 10px}
+dialog{border:0;border-radius:16px;padding:22px 24px;width:min(620px,94vw);max-height:88vh;overflow:auto;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0006}
+dialog::backdrop{background:#0b1f2a99}dialog h2{font-size:20px;margin-bottom:8px}dialog p{margin:0 0 10px}dialog label{display:block;font-weight:700;margin-bottom:4px}
+.row{display:flex;gap:8px;margin-bottom:18px}.row input{flex:1;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:4px 10px;min-height:40px;font-size:16px}
+.go{background:var(--go);border-color:var(--go);color:#fff;font-weight:700}.go:hover{background:#b5341d}.note{font-size:13px;color:var(--sub)}#smsg:empty{display:none}#smsg{background:var(--soft);border-radius:8px;padding:8px 12px}
+#toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:light-dark(#14303f,#e6f3fa);color:light-dark(#fff,#14303f);padding:10px 16px;border-radius:12px;max-width:94vw;width:max-content;box-shadow:0 8px 30px #0005;z-index:60}
+#ref .hd{display:none}
+@media(max-width:1060px),(max-height:600px){html,body{height:auto}
+body{overflow:visible;overflow-x:clip;grid-template:"head head" auto "side side" auto "code scr" 565px "cpu cpu" auto "ref ref" auto "bar bar" auto/minmax(0,1.15fr) minmax(0,1fr)}
+aside{display:contents}aside h2.t{display:none}
+#picks{grid-area:side;display:flex;overflow-x:auto;background:#dbf0fc;padding:6px 12px;border-bottom:1px solid var(--line)}#picks button{flex:none}
+#ref{grid-area:ref;margin:0;background:#dbf0fc;padding:18px 12px}#ops{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}#ops button{min-height:44px}
+#ctl{position:sticky;bottom:0;border:0;border-top:1px solid var(--line)}button,#tabs button,#isa button,#oct button{min-height:44px}.lk{min-height:36px}#pno button{min-height:0}
+#spd{width:84px}#spt{width:5.8em;font-size:13px}#ctl{gap:6px}#ctl button{padding-inline:10px}#ctl #run{min-width:96px}#cpu.p{border-left:0;border-top:1px solid var(--line)}#mem{height:220px;flex:none}#tv{max-width:265px}}
+@media(max-width:600px){body{grid-template:"head" auto "side" auto "scr" auto "code" 380px "cpu" auto "ref" auto "bar" auto/minmax(0,1fr)}
+#scr.p{border:0;border-bottom:1px solid var(--line)}header{gap:8px 6px;padding:8px 10px}header h1{width:100%;font-size:18px}header button{padding:4px 8px;font-size:14px}#tv{max-width:240px}#ctl{gap:6px;padding:8px 10px}#ctl button{padding:4px 9px;font-size:14px}#ctl #run{min-width:88px}#ctl label{margin:0;flex:1}#spd{flex:1;width:60px}}
+</style></head><body>
+<header><h1>アセンブリ体験IDE</h1><div class="seg" id="isa" role="group" aria-label="命令の種類"><button data-m="e">やさしい命令</button><button data-m="r">本物のRISC-V</button></div><button class="ghost" id="mute"></button><button class="ghost" id="share">共有</button></header>
+<aside><h2 class="t">見本</h2><div id="picks" role="group" aria-label="見本をえらぶ"></div>
+<div id="ref"><h2>使える命令</h2><p id="refp"></p><div id="ops"></div></div></aside>
+<div id="ctl"><button id="run"></button>
+<button id="back" title="左矢印キー"><svg viewBox="0 0 18 18"><path d="M12 2v14L3 9z"/></svg>1行戻る</button>
+<button id="step" title="右矢印キー">1行進む<svg viewBox="0 0 18 18"><path d="M6 2v14l9-7z"/></svg></button>
+<button id="reset">最初から</button><span id="cnt" class="m"></span>
+<label for="spd">速さ<input type="range" id="spd" min="0" max="5" step="1"><span id="spt"></span></label></div>
+<section class="p" id="code" aria-label="コード">
+<div id="tabs"><button id="t-code" aria-pressed="true">コード</button><button id="t-cmp" aria-pressed="false">見くらべ</button><button id="conv" hidden>RISC-Vにして開く</button><button id="orig" hidden>見本に戻す</button></div>
+<div id="ed"><div id="in"><div id="bar"></div><div id="nxt" aria-hidden="true">▶</div><div id="gut" aria-hidden="true"></div><pre id="hl" aria-hidden="true"></pre><textarea id="ta" aria-label="アセンブリのコード" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div>
+<div id="cmp" tabindex="0" aria-label="2つの命令の見くらべ" hidden></div>
+<div id="err" role="status"></div></section>
+<section class="p" id="cpu"><div class="head"><h2>CPUの中</h2><div class="seg" id="rad" role="group" aria-label="数の表し方"><button data-r="10">10進</button><button data-r="2">2進</button><button data-r="16">16進</button></div></div>
+<div id="say"><p id="now"></p><p id="next"></p></div>
+<h3>レジスタ <small id="rnote">CPUの手もとの小さな箱</small><button class="lk" id="all" hidden></button></h3><div id="regs"></div>
+<h3>スタック <small>左がいちばん上</small></h3><div id="stk" class="m"></div>
+<h3>メモリ <small id="mnote"></small></h3><div id="mem" tabindex="0" aria-label="メモリの中身"></div></section>
+<section class="p" id="scr"><div class="head"><h2>画面</h2><span id="pos" class="m">16×16</span></div>
+<div id="tv"><canvas id="cv" width="16" height="16" role="img" aria-label="16かける16のドット画面"></canvas><div id="ring"></div></div>
+<h3>色の番号</h3><div id="pal"></div>
+<div class="head"><h3>音の番号</h3><div id="oct"><button id="lo" aria-label="低い音へ">◀</button><span id="hn"></span><button id="hi" aria-label="高い音へ">▶</button></div></div><div id="pno"></div></section>
+<dialog id="dlg" aria-labelledby="dt"><h2 id="dt">作品を共有する</h2>
+<label for="lnk">この作品のリンク</label><p>いま書いているコードが、そのままリンクに入っています。</p><div class="row"><input id="lnk" readonly><button class="go" id="copy">コピー</button></div>
+<label for="got">うけとったリンクを開く</label><p>「とどいた作品」として開きます。書きかけのコードは消えません。</p><div class="row"><input id="got" placeholder="ここにリンクを貼る" autocomplete="off"><button id="opn">開く</button></div>
+<p id="smsg" role="status"></p><p class="note" id="lim">友だちや先生が開くには、このページ自体を見られる設定にしておく必要があります。ページの「共有」から選べます。</p><div class="row" style="margin:0;justify-content:flex-end"><button id="dx">とじる</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script src="core.js"></script>
+<script>
+{
+const {SCR,OPS,RV_REF,EASY_SAMPLES,RV_SAMPLES,EREG,XREG,assemble,machine,step,back,told,fmt,tone,pair,toRV}=ASM;
+const $=i=>document.getElementById(i),LH=26;
+// 共有リンクの行き先。Webに置いたときは、そのページ自身。ダブルクリックで開いたときは、公開しているページ
+const HOME=self===top&&location.protocol.startsWith('http')?location.href.split('#')[0]:document.querySelector('meta[name=home]')?.content||'https://naoki0421.github.io/assembly-ide/';
+const PAL=['#1b3442','#ffffff','#f04a3e','#ff9a3c','#ffd84f','#8fd14f','#2f9e58','#35c4b5','#4fb3f6','#3366d6','#7a55c7','#d770d6','#ff9fb8','#9a5b3a','#a59bb5','#5e5470'],DARK=[0,2,6,9,10,13,15];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const SP=[[1,'ゆっくり'],[2.5,'のんびり'],[6,'ふつう'],[25,'はやい'],[300,'とてもはやい'],[60000,'全速力']];
+const GIFT=['gift','とどいた作品',0,''];
+const EREF=Object.values(OPS).map(o=>[o[1],o[2]]).concat([['data 100, 1, 2, 3','動き出す前に、100番地から数を並べておく']]);
+
+/* 共有リンク: コードを縮めて、英数字とハイフンだけの目印(#s-…)にする */
+const pipe=async(u8,T)=>{const r=new Blob([u8]).stream().pipeThrough(T).getReader(),out=[];let n=0;for(;;){const{done,value}=await r.read();if(done)break;n+=value.length;if(n>200000){r.cancel();throw Error('big')}out.push(value)}const b=new Uint8Array(n);let p=0;for(const c of out){b.set(c,p);p+=c.length}return b};
+async function pack(mode,text){let b=new TextEncoder().encode(text),z='p';try{b=await pipe(b,new CompressionStream('deflate-raw'));z='z'}catch{}
+  let t='';for(const c of b)t+=String.fromCharCode(c);return`s-${mode}${z}-`+btoa(t).replace(/=+$/,'').replace(/\+/g,'-0').replace(/\//g,'-1')}
+async function unpack(h){const m=String(h).match(/#?s-([er])([zp])-((?:[A-Za-z0-9]|-[01])+)/);if(!m)return null;
+  try{const t=atob(m[3].replace(/-0/g,'+').replace(/-1/g,'/')),b=Uint8Array.from(t,c=>c.charCodeAt());return{mode:m[1],key:m[0].replace('#',''),text:new TextDecoder('utf-8',{fatal:true}).decode(m[2]==='z'?await pipe(b,new DecompressionStream('deflate-raw')):b)}}catch{return null}}
+
+/* 音 */
+let ac=null,voice=null,mute=false;
+const wake=()=>{if(mute)return;try{ac??=new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch{}};
+const hush=()=>{if(voice&&ac){const t=ac.currentTime;voice.gain.cancelScheduledValues(t);voice.gain.setTargetAtTime(0,t,.015);voice=null}};
+function sing(n,ms){if(mute||!ac||ms<=0)return;const t=ac.currentTime,d=ms/1000,g=ac.createGain();g.connect(ac.destination);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.2,t+.008);g.gain.setTargetAtTime(.11,t+.01,.12);g.gain.setTargetAtTime(0,t+Math.max(.03,d-.05),.018);
+  for(const[k,ty,v]of[[1,'triangle',1],[2,'sine',.25]]){const o=ac.createOscillator(),q=ac.createGain();o.type=ty;o.frequency.value=440*2**((n-69)/12)*k;q.gain.value=v;o.connect(q).connect(g);o.start(t);o.stop(t+d+.15)}voice=g}
+
+let hold=null;try{hold=JSON.parse(localStorage.getItem('asm-ide-1'))}catch{}
+const start=d=>{
+  d=d&&d.drafts?d:hold&&hold.drafts?hold:{};
+  const drafts={};for(const k in d.drafts||{})drafts[k.includes(':')?k:'e:'+k]=d.drafts[k]; // 前の版の保存分も引きつぐ
+  let mode=d.mode==='r'?'r':'e',cur=d.cur==='gift'||EASY_SAMPLES.some(s=>s[0]===d.cur)?d.cur:'smile',mine=Number.isInteger(d.spd)&&SP[d.spd]?d.spd:2,spd=mine,gift=d.gift||'',radix=[2,10,16].includes(d.radix)?d.radix:10,cmp=!!d.cmp,oct=5,all=false;
+  mute=!!d.mute;ASM.setRadix(radix);
+  let M,playing=false,acc=0,last=0,until=0,timer=0,undo=null,tt=0;
+  const ta=$('ta'),cx=$('cv').getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)');
+  const RGB=PAL.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)));
+  const paint=(c,mem)=>{const im=c.createImageData(16,16);for(let i=0;i<256;i++){const q=RGB[mem[SCR+i]&15];im.data.set([q[0],q[1],q[2],255],i*4)}c.putImageData(im,0,0)};
+  const state=()=>({drafts,mode,cur,spd:mine,radix,mute,cmp,gift}),store=()=>{try{localStorage.setItem('asm-ide-1',JSON.stringify(state()))}catch{}};
+  window.claude?.hot?.snapshot?.(state);
+  const list=()=>EASY_SAMPLES.concat(gift?[GIFT]:[]),key=(id=cur)=>mode+':'+id,base=(id=cur)=>id==='gift'?'':mode==='r'?RV_SAMPLES[id]:EASY_SAMPLES.find(s=>s[0]===id)[3],text=(id=cur)=>drafts[key(id)]??base(id);
+  const say=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,4500)};
+
+  let rel=[];const mel=[];
+  $('pal').innerHTML=PAL.map((c,i)=>`<span style="background:${c};color:${DARK.includes(i)?'#fff':'#1d142c'}">${i}</span>`).join('');
+  const thumb=id=>{const c=$('picks').querySelector(`[data-id=${id}] canvas`);if(!c)return;const p=assemble(text(id),mode==='r'),m=machine(p);if(!p.err.length)for(let i=0;i<4000&&step(m,false);i++);paint(c.getContext('2d'),m.mem)};
+  function shelf(){$('picks').innerHTML=list().map(s=>`<button data-id="${s[0]}" aria-pressed="${s[0]===cur}"><canvas width="16" height="16"></canvas>${s[1]}</button>`).join('');list().forEach(s=>thumb(s[0]))}
+  function book(){const L=mode==='r'?RV_REF:EREF;$('ops').innerHTML=L.map(o=>`<button><code>${esc(o[0])}</code>${esc(o[1])}</button>`).join('');
+    $('refp').textContent=mode==='r'?'押すと、カーソルの下の行に入ります。レジスタは t0〜t6、a0〜a7、s0〜s11 などです。':'押すと、カーソルの下の行に入ります。数のところには、レジスタ(a b c d x y)も書けます。';
+    for(const b of $('isa').children)b.setAttribute('aria-pressed',b.dataset.m===mode);$('mnote').textContent=mode==='r'?'0〜1023番地、1マス4つぶん':'0〜255番地'}
+  function grid(){const n=radix===2?4:8,k=mode==='r'?4:1;$('mem').className=radix===2?'bin':'';let s='';for(let i=0;i<256;i++)s+=(i%n?'':`<u>${i*k}</u>`)+'<span></span>';$('mem').innerHTML=s;mel.length=0;$('mem').querySelectorAll('span').forEach(e=>mel.push(e))}
+  function boxes(){const rv=mode==='r',names=rv?XREG:EREG,show=rv&&!all?(M.p.used.length?M.p.used:[2,5,6]):names.map((_,i)=>i);rel=[];$('regs').className=rv?'rv':'';
+    $('regs').innerHTML=show.map(i=>`<div class="r"><b>${names[i]}</b><i></i><span></span></div>`).join('');show.forEach((r,i)=>rel[r]=$('regs').children[i]);
+    $('all').hidden=!rv;$('all').textContent=all?'使う分だけ見る':'32個ぜんぶ見る';$('rnote').textContent=rv?'':'CPUの手もとの小さな箱'}
+
+  function color(){const bad=new Set(M.p.err.map(e=>e.line)),L=ta.value.split('\n');
+    $('hl').innerHTML=L.map((s,i)=>{const k=s.search(/;|#|\/\/|；|＃/),c=k<0?s:s.slice(0,k),t=k<0?'':`<span class="c">${esc(s.slice(k))}</span>`;
+      const m=c.match(/^(\s*[^\s:,\[(]+\s*:)?(\s*)(\S*)([^]*)$/);
+      return`<span${bad.has(i)?' class="bad"':''}>${m[1]?`<span class="l">${esc(m[1])}</span>`:''}${m[2]}<span class="o">${esc(m[3])}</span>${esc(m[4])}</span>${t}`}).join('\n')+'\n';
+    $('gut').textContent=L.map((_,i)=>i+1).join('\n')}
+  function versus(){$('ed').hidden=cmp;$('cmp').hidden=!cmp;$('t-code').setAttribute('aria-pressed',!cmp);$('t-cmp').setAttribute('aria-pressed',cmp);
+    const p=M.p,rv=mode==='r';$('conv').hidden=!cmp||rv||!!p.err.length||!p.ins.length;$('orig').hidden=cmp||!undo&&(cur==='mine'||cur==='gift'||ta.value===base());$('orig').textContent=undo!==null?'書いたコードに戻す':'見本に戻す';
+    if(!cmp)return;
+    if(p.err.length||!p.ins.length){$('cmp').innerHTML=`<p>${p.err.length?'下のヒントを直すと、ここに2つの命令が並びます。':'コードを書くと、ここに2つの命令が並びます。'}</p>`;return}
+    const by=new Map();for(const[n,v]of p.labels){const i=typeof v==='number'?v:v.pc;if(i!==undefined)by.set(i,[...(by.get(i)||[]),n])}
+    const co=t=>esc(t).replace(/^([a-z]+)/,'<b>$1</b>'),lb=i=>(by.get(i)||[]).map(n=>`<div class="cr lb"><span>${esc(n)}:</span><span>${esc(n)}:</span></div>`).join('');
+    $('cmp').innerHTML=`<div class="ch"><span>${rv?'本物のRISC-V':'やさしい命令'}</span><span>${rv?'やさしく言うと':'本物のRISC-V'}</span></div>`+pair(p).map((r,i)=>lb(i)+`<div class="cr" data-i="${i}"><span>${co((p.ins[i].k||p.ins[i].op)+' '+p.ins[i].raw.join(', '))}</span><span>${r.map(co).join('\n')}</span></div>`).join('')+lb(p.ins.length)+(rv?'':'<p>a b c d x y は t0〜t5 に、かわりばんこに使う小さな箱は t6 や a1 にしています。</p>')}
+  function build(){clearTimeout(timer);timer=0;until=0;M=machine(assemble(ta.value,mode==='r'));color();boxes();versus();draw()}
+  function flush(){if(timer){build();thumb(cur)}}
+  function load(){undo=null;ta.value=text();$('ed').scrollTop=0;const s=list().find(s=>s[0]===cur);spd=s[2]||mine;sset();build();store();for(const b of $('picks').children)b.setAttribute('aria-pressed',b.dataset.id===cur)}
+  function open(id){pause();if(timer)flush();cur=id;load()}
+  function turn(m){if(m===mode)return;pause();if(timer)flush();mode=m;book();grid();shelf();load()}
+  function put(t){undo=ta.value;ta.value=t;if(t===base())delete drafts[key()];else drafts[key()]=t;build();thumb(cur);store()}
+
+  function follow(line,i){const e=cmp?$('cmp'):$('ed');if(cmp){const r=e.querySelector(`[data-i="${i}"]`);if(r&&(r.offsetTop<e.scrollTop+40||r.offsetTop+r.offsetHeight>e.scrollTop+e.clientHeight))e.scrollTop=r.offsetTop-e.clientHeight/3;return}
+    const y=8+line*LH;if(document.activeElement===ta&&!playing&&!M.hist.length)return;if(y<e.scrollTop+LH)e.scrollTop=y-LH*2;else if(y>e.scrollTop+e.clientHeight-LH*2)e.scrollTop=y-e.clientHeight+LH*3}
+  const pix=i=>{const r=$('cv').getBoundingClientRect(),s=r.width/16;return{left:r.left+(i%16)*s,top:r.top+(i>>4)*s,width:s,height:s}};
+  const top=()=>{const s=M.p.rv?M.reg[2]>>2:M.sp;return s>=0&&s<=256?s:256};
+  function draw(){const er=M.p.err,h=M.hist.at(-1),f=M.fail,n=M.p.ins[M.pc],w=h?h.w[0]:null;
+    $('err').innerHTML=er.slice(0,3).concat(f?[f]:[]).map(e=>`<button data-l="${e.line}">${e.line+1}行目: ${esc(e.t)}</button>`).join('')+(er.length>3?`<span>ほかに${er.length-3}か所あります</span>`:'');
+    const no=er.length||!M.p.ins.length;
+    $('now').textContent=er.length?'コードに、気になるところがあります':no?'まだ命令がありません':f?`${f.line+1}行目で立ち止まりました`:h?told(h)+(M.halt&&!h.halt?'。最後まで来ました':''):M.drop?'ここまで巻き戻せます':'準備ができました';
+    $('next').textContent=er.length?'コードの下のヒントを見てみてください':no?'「使える命令」から選べます':f?'1行戻って、直前の様子を見てみましょう':M.halt?'「1行戻る」で、途中の様子を見返せます':`つぎは${n.line+1}行目  ${n.k||n.op} ${n.short?n.raw.at(-1):n.raw.join(', ')}`;
+    const bl=f?f.line:h?h.o.line:-1,bi=f?M.pc:h?h.pc:-1;$('bar').style.display=bl<0||er.length?'none':'block';$('bar').style.top=8+bl*LH+'px';
+    if(cmp){$('cmp').querySelector('.on')?.classList.remove('on');$('cmp').querySelector(`[data-i="${bi}"]`)?.classList.add('on')}
+    const showN=!no&&!M.halt&&!f;$('nxt').style.display=showN?'':'none';if(showN)$('nxt').style.top=8+n.line*LH+'px';
+    if(bl>=0)follow(bl,bi);
+    rel.forEach((e,i)=>{const c=w&&w[0]==='r'&&w[1]===i,t=fmt(M.reg[i]),s=e.children[2];s.textContent=t;s.className=t.length>(M.p.rv?11:12)?'xs':t.length>6?'s':'';
+      e.className='r'+(c?' wr':h&&h.rd.includes(i)?' rd':'');e.children[1].textContent=c&&w[2]!==w[3]&&radix!==2?`${fmt(w[2])} から`:''});
+    const sp=top(),k=256-sp;$('stk').innerHTML=k?Array.from({length:Math.min(k,7)},(_,i)=>`<span>${fmt(M.mem[sp+i])}</span>`).join('')+(k>7?`<em>ほか${k-7}個</em>`:''):'<em>空っぽです</em>';
+    const mr=h&&h.src,mw=w&&w[0]==='m'?w[1]:-1;
+    for(let i=0;i<256;i++){const e=mel[i],v=M.mem[i],t=fmt(v),c=(v?'':'z')+(i>=sp?' st':'')+(i===mw?' wr':i===mr?' rd':'');if(e.textContent!==t){e.textContent=t;e.title=t.length>5?t:''}if(e.className!==c)e.className=c}
+    const hit=mw>=0&&mw<256?mw:mr<256?mr:-1;if(hit>=0){const e=mel[hit],b=$('mem');if(e.offsetTop<b.scrollTop||e.offsetTop+28>b.scrollTop+b.clientHeight)b.scrollTop=e.offsetTop-60}
+    paint(cx,M.mem);
+    const g=$('ring'),on=mw>=SCR&&!(playing&&spd>3);g.style.display=on?'block':'none';if(on){const i=mw-SCR;g.style.cssText=`display:block;width:calc((100% - 20px)/16 + 4px);height:calc((100% - 20px)/16 + 4px);left:calc(10px + (100% - 20px)*${i%16}/16 - 2px);top:calc(10px + (100% - 20px)*${i>>4}/16 - 2px)`}
+    press(h&&h.snd&&h.snd.n!==undefined?h.snd.n:-1);
+    $('back').disabled=!h&&!f;$('step').disabled=no||M.halt||!!f;$('run').disabled=!!no;$('reset').disabled=!h&&!f;
+    $('cnt').textContent=`${M.drop+M.hist.length}歩目`;
+    const lab=playing?'<svg viewBox="0 0 18 18"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg>止める':'<svg viewBox="0 0 18 18"><path d="M3 1v16l13-8z"/></svg>'+(M.halt&&h?'もう一度':'実行');if($('run').dataset.t!==lab){$('run').dataset.t=lab;$('run').innerHTML=lab}}
+  function fly(ms){const h=M.hist.at(-1),w=h&&h.w[0];if(!w||still.matches||M.fail)return;
+    const row=cmp?$('cmp').querySelector('.on'):$('bar'),sr=(row||$('code')).getBoundingClientRect();let from={left:sr.left+90,top:sr.top,width:60,height:26};
+    if(h.src!==undefined)from=h.src<256?mel[h.src].getBoundingClientRect():pix(h.src-SCR);else if(h.fr!==undefined&&rel[h.fr])from=rel[h.fr].getBoundingClientRect();
+    const box=w[0]==='r'?rel[w[1]]:w[1]<256?mel[w[1]]:null;if(w[0]==='r'&&!box)return;const to=box?box.getBoundingClientRect():pix(w[1]-SCR);
+    const e=document.createElement('div');e.className='fly';e.setAttribute('aria-hidden','true');e.textContent=fmt(w[3]);
+    if(w[0]==='m'&&w[1]>=SCR){const c=w[3]&15;e.style.background=PAL[c];e.style.color=DARK.includes(c)?'#fff':'#1d142c'}
+    document.body.append(e);const b=e.getBoundingClientRect(),at=(r,s)=>`translate(${r.left+r.width/2-b.width/2}px,${r.top+r.height/2-b.height/2}px) scale(${s})`;
+    e.animate([{transform:at(from,.8),opacity:.4},{transform:at(from,1.15),opacity:1,offset:.2},{transform:at(to,1),opacity:1,offset:.9},{transform:at(to,.7),opacity:0}],{duration:ms,easing:'ease-in-out'}).finished.then(()=>e.remove(),()=>e.remove())}
+  function pause(){hush();if(playing){playing=false;until=0;draw()}}
+  function tick(t){if(!playing)return;
+    if(t<until){last=t;requestAnimationFrame(tick);return}
+    const dt=Math.min(t-last,250);last=t;acc+=dt*SP[spd][0]/1000;let n=Math.floor(acc);acc-=n;
+    if(n){const end=performance.now()+12;while(n-->0&&step(M)){const s=M.hist.at(-1).snd;if(s){if(s.n!==undefined)sing(s.n,s.ms);if(!s.go){until=(until&&t-until<40?until:t)+s.ms;break}}if(!(n&255)&&performance.now()>end)break}
+      if(M.halt||M.fail)playing=false;draw();if(spd<3)fly(Math.min(520,800/SP[spd][0]))}
+    requestAnimationFrame(tick)}
+  function one(){flush();pause();if(M.p.err.length)return;wake();if(step(M)){const s=M.hist.at(-1).snd;if(s&&s.n!==undefined)sing(s.n,s.ms);draw();fly(520)}else draw()}
+  function rew(){flush();pause();back(M);draw()}
+  function run(){flush();if(playing)return pause();if(M.p.err.length||!M.p.ins.length)return;wake();if(M.halt||M.fail)M=machine(M.p);playing=true;acc=1;until=0;last=performance.now();draw();requestAnimationFrame(tick)}
+
+  /* ピアノ */
+  let lit=-1;const WH=[0,2,4,5,7,9,11,12],BK=[[1,1],[3,2],[6,4],[8,5],[10,6]];
+  function piano(){const o=oct*12;$('pno').innerHTML=WH.map(k=>`<button class="wk" data-n="${o+k}" aria-label="${tone(o+k)} ${o+k}番"><span>${tone(o+k)}</span>${o+k}</button>`).join('')+BK.map(([k,x])=>`<button class="bk" data-n="${o+k}" style="left:${x*12.5}%" aria-label="${tone(o+k)} ${o+k}番" title="${o+k}"></button>`).join('');$('hn').textContent=`${o}〜${o+12}`;$('lo').disabled=oct<=0;$('hi').disabled=oct>=9;
+    const k=lit>=0&&$('pno').querySelector(`[data-n="${lit}"]`);if(k)k.classList.add('hit')}
+  function press(n){if(n===lit)return;lit=n;const o=oct*12;if(n>=0&&(n<o||n>o+12))oct=Math.min(9,Math.floor(n/12));piano()}
+  $('pno').onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=+b.dataset.n;wake();hush();sing(n,350);$('pno').querySelectorAll('.hit').forEach(x=>x.classList.remove('hit'));b.classList.add('hit');lit=n;$('hn').textContent=`${tone(n)} = ${n}`;if(mute)say('いまは「音 なし」です。上のボタンで切り替えられます')};
+  $('lo').onclick=()=>{oct--;piano()};$('hi').onclick=()=>{oct++;piano()};
+  const mset=()=>{$('mute').textContent=mute?'音 なし':'音 あり';$('mute').setAttribute('aria-pressed',!mute)};
+  $('mute').onclick=()=>{mute=!mute;if(mute)hush();else wake();mset();store()};
+
+  /* 共有 */
+  const pre=t=>{$('smsg').textContent=t};
+  $('share').onclick=async()=>{flush();pause();pre('');$('got').value='';$('lnk').value='リンクを作っています…';$('dlg').showModal();const l=HOME+'#'+await pack(mode,ta.value);$('lnk').value=l;if(l.length>6000)pre('長い作品なので、リンクも長めです。送る場所によっては、途中で切れることがあります。')};
+  $('copy').onclick=async()=>{const i=$('lnk');i.focus();i.select();try{await navigator.clipboard.writeText(i.value);pre('コピーしました。貼りつけて送れます。')}catch{pre(document.execCommand('copy')?'コピーしました。貼りつけて送れます。':'リンクを選んであります。Ctrl+C でコピーしてください。')}};
+  $('dx').onclick=()=>$('dlg').close();
+  async function receive(h,again){const g=await unpack(h);if(!g)return false;if(!again&&g.key===gift){return true}
+    pause();if(timer)flush();const old=drafts[g.mode+':gift'];gift=g.key;mode=g.mode;cur='gift';drafts[key()]=g.text;book();grid();shelf();load();if(old!==undefined&&old!==g.text){undo=old;versus()}say('とどいた作品を開きました。「実行」で動きます');return true}
+  $('opn').onclick=async()=>{if(await receive($('got').value,true))$('dlg').close();else pre($('got').value.trim()?'このリンクからは、作品を読みとれませんでした。最後までコピーできているか見てみてください。':'うけとったリンクを、上の枠に貼ってください。')};
+  $('got').onkeydown=e=>{if(e.key==='Enter')$('opn').click()};
+  const arrive=async()=>{if(/^#s-/.test(location.hash)&&!await receive(location.hash))say('リンクが途中で切れているようです。もう一度送ってもらってください')};
+  addEventListener('hashchange',arrive);
+
+  $('run').onclick=run;$('step').onclick=one;$('back').onclick=rew;$('reset').onclick=()=>{flush();hush();playing=false;until=0;M=machine(M.p);$('ed').scrollTop=$('cmp').scrollTop=0;draw()};
+  ta.addEventListener('input',()=>{hush();playing=false;undo=null;drafts[key()]=ta.value;if(cur!=='gift'&&ta.value===base())delete drafts[key()];store();color();$('bar').style.display=$('nxt').style.display='none';clearTimeout(timer);timer=setTimeout(flush,500)});
+  $('orig').onclick=()=>{pause();if(timer)flush();if(undo!==null){const u=undo;put(u);undo=null}else put(base());versus()};
+  $('conv').onclick=()=>{flush();const t=toRV(M.p);cmp=false;turn('r');const had=drafts[key()]!==undefined;put(t);if(!had)undo=null;versus();store();say('RISC-Vに書きかえました。動きは同じです')};
+  $('t-code').onclick=()=>{cmp=false;versus();draw();store()};$('t-cmp').onclick=()=>{flush();cmp=true;versus();draw();store()};
+  $('isa').onclick=e=>{const b=e.target.closest('button');if(b)turn(b.dataset.m)};
+  $('all').onclick=()=>{all=!all;boxes();draw()};
+  $('picks').onclick=e=>{const b=e.target.closest('button');if(b)open(b.dataset.id)};
+  $('err').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(cmp)$('t-code').click();const l=+b.dataset.l,L=ta.value.split('\n'),p=L.slice(0,l).join('\n').length+(l?1:0);ta.focus();ta.setSelectionRange(p,p+L[l].length);$('ed').scrollTop=Math.max(0,l*LH-60)};
+  $('ops').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(cmp)$('t-code').click();let p=ta.value.indexOf('\n',ta.selectionEnd);if(p<0)p=ta.value.length;const c=b.firstChild.textContent,t=(p?'\n':'')+(/^(data|\.)/.test(c)?'':'  ')+c;ta.focus();ta.setSelectionRange(p,p);
+    if(!document.execCommand('insertText',false,t)){ta.setRangeText(t,p,p,'end');ta.dispatchEvent(new Event('input'))}
+    $('ed').scrollTop=Math.max(0,ta.value.slice(0,p).split('\n').length*LH-150);$('code').scrollIntoView({block:'nearest'})};
+  const rset=()=>{for(const b of $('rad').children)b.setAttribute('aria-pressed',+b.dataset.r===radix)};
+  $('rad').onclick=e=>{const b=e.target.closest('button');if(b){radix=+b.dataset.r;ASM.setRadix(radix);rset();grid();draw();store()}};
+  function sset(){$('spd').value=spd;$('spt').textContent=SP[spd][1];$('spd').setAttribute('aria-valuetext',SP[spd][1])}
+  $('spd').oninput=()=>{spd=mine=+$('spd').value;acc=0;sset();store()};
+  const where=e=>{const r=$('cv').getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*16),y=Math.floor((e.clientY-r.top)/r.height*16);if(x>=0&&x<16&&y>=0&&y<16)$('pos').textContent=`横${x} 縦${y}`+(mode==='r'?` = ${1024+(y*16+x)*4}番地`:'')};
+  $('cv').onpointermove=$('cv').onpointerdown=where;$('cv').onpointerleave=e=>{if(e.pointerType==='mouse')$('pos').textContent='16×16'};
+  addEventListener('keydown',e=>{if($('dlg').open)return;if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();run()}else if(!/INPUT|TEXTAREA/.test(e.target.tagName)&&e.target.id!=='mem'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){if(e.key==='ArrowRight'){e.preventDefault();if(!$('step').disabled)one()}else if(e.key==='ArrowLeft'){e.preventDefault();rew()}}});
+  $('lim').hidden=!document.querySelector('meta[name=home]');
+  book();grid();rset();mset();shelf();piano();if(cur==='gift'&&!gift)cur='smile';load();arrive()};
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+}
+</script>
+</body></html>
